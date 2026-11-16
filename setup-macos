@@ -78,6 +78,16 @@ sudo pmset -a displaysleep 20
 killall Dock
 killall Finder
 
+# Network & DNS Hygiene
+# Keep Ethernet ordered above Wi-Fi in Network Service Order so LAN/internet traffic uses Ethernet
+# while Wi-Fi remains active for Apple Continuity (AirDrop/Handoff/iPhone Mirroring).
+# Clear manual DNS overrides so DHCP DNS (e.g. homelab split-horizon CoreDNS) is always respected.
+for iface in "Ethernet" "Wi-Fi"; do
+	if networksetup -getinfo "$iface" &>/dev/null; then
+		networksetup -setdnsservers "$iface" Empty || true
+	fi
+done
+
 echo "🔧 Installing Automator workflows..."
 mkdir -p "$HOME/Library/Services"
 cp -R automator/*.workflow "$HOME/Library/Services/"
