@@ -1,0 +1,291 @@
+#!/usr/bin/env bash
+# ==============================================================================
+# vpn — On-Demand Lifecycle Manager for Enterprise VPN (Palo Alto GlobalProtect)
+# ==============================================================================
+#
+# BACKGROUND & ARCHITECTURE
+# -------------------------
+# Palo Alto GlobalProtect is designed as an "always-on" enterprise agent rather
+# than a normal macOS application. Its installer registers three launchd plists:
+#
+#   1. /Library/LaunchAgents/com.paloaltonetworks.gp.pangps.plist
+#      Runs `PanGPS` in the user's Aqua GUI session (`gui/<uid>`). It provides
+#      the Mach IPC service (`PXPZ95SK77.com.paloaltonetworks.GlobalProtect.gps`)
+#      and coordinates user-level VPN tunnel state and authentication.
+#
+#   2. /Library/LaunchAgents/com.paloaltonetworks.gp.pangpa.plist
+#      Runs `/Applications/GlobalProtect.app/Contents/MacOS/GlobalProtect`
+#      (the menu bar UI) with `KeepAlive = true`. If you quit or Force Quit
+#      GlobalProtect from Activity Monitor, launchd immediately respawns it.
+#
+#   3. /Library/LaunchDaemons/com.paloaltonetworks.gp.pangpsd.plist
+#      Runs the root-level `PanGPS` daemon (`system/com.paloaltonetworks.gp.pangpsd`).
+#
+# WHY OPENING GLOBALPROTECT FROM FINDER / SPOTLIGHT / RAYCAST BREAKS
+# ------------------------------------------------------------------
+# If you unload both user LaunchAgents (`pangpa` and `pangps`) to close the VPN,
+# and later launch `GlobalProtect.app` normally from Finder, Spotlight, or
+# Raycast:
+#   - macOS launches ONLY the UI binary (`GlobalProtect`), completely outside of
+#     launchd supervision.
+#   - The user-session backend service (`pangps` / `PanGPS`) remains unloaded,
+#     so the UI has no Mach service to talk to and hangs indefinitely when
+#     trying to connect.
+#   - Worse, because the standalone UI process is now running outside launchd,
+#     subsequent `launchctl bootstrap` calls for `pangpa` fail because an
+#     instance is already running.
+#
+# HOW THIS SCRIPT SOLVES IT (PREEMPTIVE & FALLBACK RECOVERY)
+# ----------------------------------------------------------
+# Whenever `vpn on` (or `vpn restart`) is invoked, this script checks whether
+# `GlobalProtect` or `PanGPS` is running in a half-baked or orphaned state
+# (e.g., `GlobalProtect` UI is running as an app, while `pangps` or `pangpa` is
+# not properly loaded in `launchd`). If an orphaned/broken state is detected,
+# it automatically performs a full reset:
+#   1. Boots out any partially loaded user LaunchAgents.
+#   2. Terminates any stray/standalone `GlobalProtect` processes opened by name.
+#   3. Re-enables and bootstraps `pangps` (backend service) first, then `pangpa`
+#      (menu bar UI) in the exact order GlobalProtect expects.
+#
+# RAYCAST INTEGRATION
+# -------------------
+# This script includes Raycast Script Command metadata headers below. To call
+# `vpn` directly from Raycast:
+#   - Point Raycast's Script Commands directory to `~/.local/bin` (or symlink
+#     this file into your Raycast scripts folder), OR
+#   - Create a Raycast Alias / Quicklink / Script Command that calls:
+#       ~/.local/bin/vpn
+#       ~/.local/bin/vpn on
+#       ~/.local/bin/vpn off
+#
+# Required parameters for Raycast Script Commands:
+# @raycast.schemaVersion 1
+# @raycast.title VPN
+# @raycast.mode compact
+# @raycast.packageName VPN
+# @raycast.argument1 { "type": "dropdown", "placeholder": "Toggle (Default)", "optional": true, "data": [{"title": "Toggle On/Off", "value": "toggle"}, {"title": "Turn VPN On", "value": "on"}, {"title": "Turn VPN Off", "value": "off"}, {"title": "Restart / Fix VPN", "value": "restart"}, {"title": "Check Status", "value": "status"}] }
+# @raycast.description Toggle, start, stop, or repair GlobalProtect VPN
+# ==============================================================================
+
+set -euo pipefail
+
+# Always resolve the real console user's UID (guards against accidental `sudo vpn ...`
+# where `id -u` would evaluate to 0 and target root instead of the logged-in GUI session).
+if [[ "${EUID:-$(id -u)}" -eq 0 && -n "${SUDO_UID:-}" ]]; then
+     TARGET_UID="$SUDO_UID"
+else
+    TARGET_UID="$(id -u)"
+fi
+
+DOMAIN="gui/${TARGET_UID}"
+
+Label_UI="com.paloaltonetworks.gp.pangpa"
+Label_SVC="com.paloaltonetworks.gp.pangps"
+
+PLIST_UI="/Library/LaunchAgents/${Label_UI}.plist"
+PLIST_SVC="/Library/LaunchAgents/${Label_SVC}.plist"
+
+show_help() {
+    cat << 'EOF'
+USAGE
+  vpn [command]
+
+COMMANDS
+  (none)    Defaults to 'toggle' (turns off if running, or on if stopped/broken)
+  toggle    Turn GlobalProtect off if running, or on if stopped
+  on        Start GlobalProtect (automatically heals if opened manually by app name)
+  off       Stop GlobalProtect and prevent it from respawning in the background
+  restart   Force a clean teardown and restart of GlobalProtect services
+  status    Show whether GlobalProtect launchd agents and processes are active
+  -h, --help  Show this help message and architectural notes
+
+EXAMPLES
+  vpn
+  vpn on
+  vpn off
+  vpn restart
+  vpn status
+EOF
+}
+
+# Check if a launchd service is currently loaded in the user's GUI domain
+is_service_loaded() {
+    local label="$1"
+    launchctl print "${DOMAIN}/${label}" >/dev/null 2>&1
+}
+
+# Check if a launchd service is loaded AND has an active PID in launchd
+is_service_running() {
+    local label="$1"
+    launchctl print "${DOMAIN}/${label}" 2>/dev/null | grep -qE "state = running|pid = [0-9]+"
+}
+
+# Check if the standalone UI binary is running (whether via launchd or Finder/Spotlight)
+is_ui_process_alive() {
+    pgrep -x "GlobalProtect" >/dev/null 2>&1
+}
+
+# Cleanly tear down both user agents and kill any orphaned/manual processes
+do_teardown() {
+    local PersistDisable="${1:-false}"
+
+    # 1. Boot out both services from the user's GUI domain (ignore errors if already unloaded)
+    launchctl bootout "${DOMAIN}" "${PLIST_UI}" 2>/dev/null || \
+        launchctl bootout "${DOMAIN}/${Label_UI}" 2>/dev/null || true
+
+    launchctl bootout "${DOMAIN}" "${PLIST_SVC}" 2>/dev/null || \
+        launchctl bootout "${DOMAIN}/${Label_SVC}" 2>/dev/null || true
+
+    # 2. Optionally mark disabled so it stays off across reboots until `vpn on`
+    if [[ "$PersistDisable" == "true" ]]; then
+        launchctl disable "${DOMAIN}/${Label_UI}" 2>/dev/null || true
+        launchctl disable "${DOMAIN}/${Label_SVC}" 2>/dev/null || true
+    fi
+
+    # 3. Terminate any orphaned GlobalProtect UI or user-owned PanGPS processes
+    #    (e.g., if the user accidentally opened GlobalProtect.app via Finder/Spotlight/Raycast)
+    killall GlobalProtect 2>/dev/null || true
+    pkill -u "${TARGET_UID}" -x PanGPS 2>/dev/null || true
+
+    # Wait briefly for processes to exit cleanly; force-kill if still stuck
+    local retries=10
+    while is_ui_process_alive && (( retries > 0 )); do
+        sleep 0.2
+        (( retries-- ))
+    done
+
+    if is_ui_process_alive; then
+        killall -9 GlobalProtect 2>/dev/null || true
+    fi
+}
+
+cmd_on() {
+    if [[ ! -f "$PLIST_SVC" || ! -f "$PLIST_UI" ]]; then
+        echo "❌ Error: GlobalProtect LaunchAgent plists not found in /Library/LaunchAgents/" >&2
+        exit 1
+    fi
+
+    # Detect healthy vs. broken/orphaned states:
+    # - Healthy: Both pangps and pangpa are loaded and running under launchd.
+    # - Broken:  GlobalProtect UI is running (opened by app name), OR only one of
+    #            the two launchd services is loaded.
+    if is_service_running "$Label_SVC" && is_service_running "$Label_UI" && is_ui_process_alive; then
+        echo "✅ GlobalProtect is already running and healthy."
+        # Open the menu bar popover convenience if already running
+        open -a GlobalProtect 2>/dev/null || true
+        return 0
+    fi
+
+    if is_ui_process_alive || is_service_loaded "$Label_UI" || is_service_loaded "$Label_SVC"; then
+        echo "⚠️  Detected partially loaded or manually opened GlobalProtect instance. Healing state..."
+        do_teardown "false"
+    fi
+
+    echo "🚀 Starting GlobalProtect VPN services..."
+
+    # Ensure neither service is marked disabled in launchd overrides
+    launchctl enable "${DOMAIN}/${Label_SVC}" 2>/dev/null || true
+    launchctl enable "${DOMAIN}/${Label_UI}" 2>/dev/null || true
+
+    # Bootstrap in strict dependency order:
+    # 1. Backend GPS service (pangps) MUST be registered before the UI starts
+    launchctl bootstrap "${DOMAIN}" "${PLIST_SVC}"
+    # Kickstart pangps immediately so its Mach port is ready
+    launchctl kickstart "${DOMAIN}/${Label_SVC}" 2>/dev/null || true
+
+    sleep 0.5
+
+    # 2. UI Menu Bar agent (pangpa)
+    launchctl bootstrap "${DOMAIN}" "${PLIST_UI}"
+    launchctl kickstart "${DOMAIN}/${Label_UI}" 2>/dev/null || true
+
+    echo "✅ GlobalProtect is ON (menu bar agent + backend service active)."
+}
+
+cmd_off() {
+    echo "🛑 Stopping GlobalProtect VPN..."
+    do_teardown "true"
+    echo "✅ GlobalProtect is OFF (unloaded and disabled from respawning)."
+}
+
+cmd_restart() {
+    echo "🔄 Restarting and healing GlobalProtect VPN..."
+    do_teardown "false"
+    sleep 0.5
+    cmd_on
+}
+
+cmd_status() {
+    local svc_state="unloaded"
+    local ui_state="unloaded"
+    local proc_state="stopped"
+
+    if is_service_running "$Label_SVC"; then
+        svc_state="running (launchd)"
+    elif is_service_loaded "$Label_SVC"; then
+        svc_state="loaded but not running"
+    fi
+
+    if is_service_running "$Label_UI"; then
+        ui_state="running (launchd)"
+    elif is_service_loaded "$Label_UI"; then
+        ui_state="loaded but not running"
+    fi
+
+    if is_ui_process_alive; then
+        local pids
+        pids="$(pgrep -x "GlobalProtect" | tr '\n' ' ')"
+        proc_state="running (PID: ${pids% })"
+    fi
+
+    echo "GlobalProtect Status (Domain: ${DOMAIN}):"
+    echo "  • Backend Service (pangps) : ${svc_state}"
+    echo "  • Menu Bar Agent  (pangpa) : ${ui_state}"
+    echo "  • UI App Process           : ${proc_state}"
+
+    if is_ui_process_alive && ! is_service_running "$Label_SVC"; then
+        echo ""
+        echo "⚠️  WARNING: GlobalProtect UI is running without its launchd backend service!"
+        echo "   (Likely opened directly via Finder/Spotlight/Raycast). Run 'vpn on' or 'vpn restart' to fix."
+    fi
+}
+
+cmd_toggle() {
+    if is_service_running "$Label_SVC" && is_service_running "$Label_UI" && is_ui_process_alive; then
+        cmd_off
+    else
+        cmd_on
+    fi
+}
+
+main() {
+    local action="${1:-toggle}"
+    case "$action" in
+        on|start)
+            cmd_on
+            ;;
+        off|stop|kill)
+            cmd_off
+            ;;
+        restart|fix|heal)
+            cmd_restart
+            ;;
+        status|info)
+            cmd_status
+            ;;
+        toggle)
+            cmd_toggle
+            ;;
+        -h|--help|help)
+            show_help
+            exit 0
+            ;;
+        *)
+            echo "Error: Unknown command '$action'" >&2
+            echo "Run 'vpn --help' for usage." >&2
+            exit 1
+            ;;
+    esac
+}
+
+main "$@"
