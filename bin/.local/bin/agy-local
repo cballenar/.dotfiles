@@ -1,0 +1,671 @@
+#!/usr/bin/env -S uv run --offline --script
+# /// script
+# requires-python = ">=3.12"
+# dependencies = [
+#     "google-antigravity",
+# ]
+# ///
+"""agy-local — Strictly offline, local-only Antigravity agent backed by MLX (LM Studio).
+
+Privacy boundary guarantees:
+  1. Loopback-only HTTP endpoint validation (127.0.0.1 / localhost / ::1 only).
+  2. Cloud credentials, API keys, and proxy variables scrubbed from process & agent env.
+  3. Dedicated isolated state directory (~/Library/Application Support/agy-local),
+     separate from both ~/.gemini and your dotfiles repo.
+  4. Workspace-scoped file policy + lightweight local toolset (no web/browser/subagents).
+  5. Fail-closed startup with zero cloud fallback; uv runs with --offline.
+
+First-time cache warm on a new machine (requires network once):
+  uv sync --script ~/.local/bin/agy-local
+"""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import urllib.error
+import urllib.parse
+import urllib.request
+from typing import Any
+
+# ---------------------------------------------------------------------------
+# 1. HARD PRIVACY BOUNDARY: scrub cloud credentials BEFORE importing SDK
+# ---------------------------------------------------------------------------
+_SCRUB_EXACT = {
+    "GEMINI_API_KEY",
+    "GOOGLE_API_KEY",
+    "GOOGLE_APPLICATION_CREDENTIALS",
+    "GOOGLE_CLOUD_PROJECT",
+    "GOOGLE_CLOUD_QUOTA_PROJECT",
+    "GOOGLE_CLOUD_REGION",
+    "GOOGLE_GEMINI_BASE_URL",
+    "CLOUDSDK_CORE_PROJECT",
+    "CLOUDSDK_AUTH_ACCESS_TOKEN",
+    "OPENAI_API_KEY",
+    "OPENAI_ORG_ID",
+    "ANTHROPIC_API_KEY",
+    "CLAUDE_API_KEY",
+    "OPENROUTER_API_KEY",
+    "GROQ_API_KEY",
+    "MISTRAL_API_KEY",
+    "COHERE_API_KEY",
+    "HF_TOKEN",
+    "HUGGING_FACE_HUB_TOKEN",
+    "HTTP_PROXY",
+    "HTTPS_PROXY",
+    "ALL_PROXY",
+    "http_proxy",
+    "https_proxy",
+    "all_proxy",
+}
+_SCRUB_PREFIXES = (
+    "GOOGLE_CLOUD_",
+    "GOOGLE_GEMINI_",
+    "VERTEX_",
+    "CLOUDSDK_",
+    "ANTIGRAVITY_CLOUD_",
+)
+_SCRUB_SUFFIXES = ("_API_KEY",)
+
+
+def _scrub_environment() -> tuple[list[str], dict[str, str]]:
+    """Scrub cloud credentials and proxy variables from os.environ and return a clean child env."""
+    removed: list[str] = []
+    for key in list(os.environ.keys()):
+        upper = key.upper()
+        if (
+            key in _SCRUB_EXACT
+            or upper in _SCRUB_EXACT
+            or upper.startswith(_SCRUB_PREFIXES)
+            or upper.endswith(_SCRUB_SUFFIXES)
+        ):
+            os.environ.pop(key, None)
+            removed.append(key)
+
+    os.environ["NO_PROXY"] = "127.0.0.1,localhost,::1"
+    os.environ["no_proxy"] = "127.0.0.1,localhost,::1"
+    os.environ["AGY_LOCAL_ONLY"] = "1"
+
+    safe_keys = (
+        "PATH",
+        "HOME",
+        "USER",
+        "LOGNAME",
+        "SHELL",
+        "TERM",
+        "COLORTERM",
+        "LANG",
+        "LC_ALL",
+        "TMPDIR",
+        "XDG_CONFIG_HOME",
+        "XDG_CACHE_HOME",
+        "XDG_DATA_HOME",
+        "NO_PROXY",
+        "no_proxy",
+        "AGY_LOCAL_ONLY",
+    )
+    child_env = {k: os.environ[k] for k in safe_keys if k in os.environ}
+    return sorted(set(removed)), child_env
+
+
+_SCRUBBED_VARS, _CLEAN_CHILD_ENV = _scrub_environment()
+
+# Now safe to import the Antigravity SDK with a scrubbed environment.
+from google.antigravity import (  # noqa: E402
+    Agent,
+    AgentBehavior,
+    BuiltinTools,
+    CapabilitiesConfig,
+    CompactionConfig,
+    LocalOpenAIAgentConfig,
+)
+from google.antigravity.hooks import policy  # noqa: E402
+from google.antigravity.utils.interactive import (  # noqa: E402
+    AskQuestionHook,
+    Spinner,
+    _format_step_spinner_message,
+    ask_user_handler,
+    async_input,
+)
+
+# ---------------------------------------------------------------------------
+# Defaults & Constants
+# ---------------------------------------------------------------------------
+DEFAULT_BASE_URL = os.environ.get("AGY_LOCAL_BASE_URL", "http://127.0.0.1:1234/v1")
+DEFAULT_MODEL = os.environ.get(
+    "AGY_LOCAL_MODEL",
+    "qwen3-coder-30b-a3b-instruct-mlx",
+)
+DEFAULT_CONTEXT_LENGTH = int(os.environ.get("AGY_LOCAL_CONTEXT_LENGTH", "32768"))
+DEFAULT_TTL_SECONDS = int(os.environ.get("AGY_LOCAL_TTL", "1800"))
+LOCAL_DATA_ROOT = Path.home() / "Library" / "Application Support" / "agy-local"
+LMS_BIN_CANDIDATES = (
+    shutil.which("lms"),
+    str(Path.home() / ".lmstudio" / "bin" / "lms"),
+)
+
+# ANSI Styling
+_USE_COLOR = sys.stdout.isatty() and os.environ.get("NO_COLOR") is None
+BOLD = "\033[1m" if _USE_COLOR else ""
+DIM = "\033[2m" if _USE_COLOR else ""
+GREEN = "\033[32m" if _USE_COLOR else ""
+BRIGHT_GREEN = "\033[92m" if _USE_COLOR else ""
+CYAN = "\033[36m" if _USE_COLOR else ""
+YELLOW = "\033[33m" if _USE_COLOR else ""
+RED = "\033[31m" if _USE_COLOR else ""
+BG_GREEN_BLACK = "\033[42;30;1m" if _USE_COLOR else ""
+RESET = "\033[0m" if _USE_COLOR else ""
+
+
+# ---------------------------------------------------------------------------
+# Security & Loopback Enforcement
+# ---------------------------------------------------------------------------
+def assert_loopback_url(url: str) -> str:
+    """Strictly require an HTTP loopback endpoint. Never allow remote hosts."""
+    parsed = urllib.parse.urlparse(url)
+    if parsed.scheme != "http":
+        sys.exit(
+            f"{RED}REFUSED:{RESET} agy-local only allows plain http:// loopback URLs "
+            f"(got scheme {parsed.scheme!r})."
+        )
+    if parsed.hostname not in {"127.0.0.1", "localhost", "::1"}:
+        sys.exit(
+            f"{RED}REFUSED:{RESET} agy-local blocks all non-loopback hosts "
+            f"(got {parsed.hostname!r}). No cloud or remote endpoints allowed."
+        )
+    if parsed.username or parsed.password:
+        sys.exit(f"{RED}REFUSED:{RESET} Credentials in base URL are not permitted.")
+    return url.rstrip("/")
+
+
+def ensure_isolated_dirs() -> tuple[str, str]:
+    """Create isolated app_data and session directories outside ~/.gemini."""
+    app_data_dir = LOCAL_DATA_ROOT / "app_data"
+    save_dir = LOCAL_DATA_ROOT / "sessions"
+    for d in (LOCAL_DATA_ROOT, app_data_dir, save_dir):
+        d.mkdir(parents=True, exist_ok=True)
+        os.chmod(d, 0o700)
+    return str(app_data_dir), str(save_dir)
+
+
+# ---------------------------------------------------------------------------
+# Local LM Studio / MLX Server Helpers
+# ---------------------------------------------------------------------------
+def find_lms_bin() -> str | None:
+    for candidate in LMS_BIN_CANDIDATES:
+        if candidate and os.path.isfile(candidate) and os.access(candidate, os.X_OK):
+            return candidate
+    return None
+
+
+def fetch_local_models(base_url: str, timeout: float = 2.5) -> list[str] | None:
+    """Query the local loopback /models endpoint. Returns None if server unreachable."""
+    models_url = f"{base_url}/models"
+    req = urllib.request.Request(models_url, method="GET")
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    try:
+        with opener.open(req, timeout=timeout) as resp:
+            if resp.status != 200:
+                return None
+            payload = json.loads(resp.read().decode("utf-8"))
+            data = payload.get("data", [])
+            return [m["id"] for m in data if isinstance(m, dict) and "id" in m]
+    except (urllib.error.URLError, TimeoutError, json.JSONDecodeError, OSError):
+        return None
+
+
+def fetch_loaded_models_v0(base_url: str, timeout: float = 2.5) -> list[str] | None:
+    """Query LM Studio's /api/v0/models endpoint to return only models with state=='loaded'."""
+    parsed = urllib.parse.urlparse(base_url)
+    v0_url = f"{parsed.scheme}://{parsed.netloc}/api/v0/models"
+    req = urllib.request.Request(v0_url, method="GET")
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    try:
+        with opener.open(req, timeout=timeout) as resp:
+            if resp.status != 200:
+                return None
+            payload = json.loads(resp.read().decode("utf-8"))
+            data = payload.get("data", [])
+            return [
+                m["id"]
+                for m in data
+                if isinstance(m, dict)
+                and "id" in m
+                and m.get("state") == "loaded"
+            ]
+    except (urllib.error.URLError, TimeoutError, json.JSONDecodeError, OSError):
+        return None
+
+
+def _is_embedding_model(model_id: str) -> bool:
+    return "embed" in model_id.lower()
+
+
+def _match_loaded_model(requested: str, available: list[str]) -> str | None:
+    """Match requested model ID against models currently reported by the local server."""
+    chat_models = [m for m in available if not _is_embedding_model(m)]
+    if not chat_models:
+        return None
+    req_low = requested.lower()
+    # 1. Exact match
+    for m in chat_models:
+        if m.lower() == req_low:
+            return m
+    # 2. Substring match (e.g. 'qwen3-coder-30b-a3b-instruct' matches full repo/quant name)
+    for m in chat_models:
+        if req_low in m.lower() or m.lower() in req_low:
+            return m
+    return None
+
+
+def ensure_local_server_and_model(
+    base_url: str,
+    requested_model: str,
+    *,
+    context_length: int,
+    ttl: int,
+    autostart: bool,
+) -> str:
+    """Ensure local loopback server is running and the MLX model is loaded. Fail closed."""
+    lms = find_lms_bin()
+    models = fetch_local_models(base_url)
+
+    if models is None:
+        if not autostart or not lms:
+            sys.exit(
+                f"{RED}LOCAL SERVER OFFLINE:{RESET} Could not reach {base_url}.\n"
+                "  Start LM Studio's local server with:\n"
+                "    lms server start\n"
+                "  (agy-local will NEVER fall back to cloud models.)"
+            )
+        print(f"{DIM}Starting local LM Studio server (loopback only)...{RESET}")
+        res = subprocess.run(
+            [lms, "server", "start"],
+            capture_output=True,
+            text=True,
+            env=_CLEAN_CHILD_ENV,
+        )
+        if res.returncode != 0:
+            sys.exit(
+                f"{RED}FAILED TO START LOCAL SERVER:{RESET}\n{res.stderr.strip() or res.stdout.strip()}"
+            )
+        models = fetch_local_models(base_url, timeout=5.0)
+        if models is None:
+            sys.exit(
+                f"{RED}LOCAL SERVER UNREACHABLE:{RESET} {base_url} did not respond after `lms server start`."
+            )
+
+    loaded_models = fetch_loaded_models_v0(base_url)
+    check_list = loaded_models if loaded_models is not None else models
+    matched = _match_loaded_model(requested_model, check_list)
+    if matched:
+        return matched
+
+    if not autostart or not lms:
+        chat_models = [m for m in check_list if not _is_embedding_model(m)]
+        listed = ", ".join(chat_models) if chat_models else "(none loaded)"
+        sys.exit(
+            f"{RED}MODEL NOT LOADED:{RESET} {requested_model!r} is not loaded on {base_url}.\n"
+            f"  Loaded chat models: {listed}\n"
+            f"  Load it with:\n"
+            f"    lms load {requested_model} --context-length {context_length} --ttl {ttl} -y"
+        )
+
+    print(
+        f"{DIM}Loading local MLX model '{requested_model}' "
+        f"(ctx={context_length}, ttl={ttl}s)...{RESET}"
+    )
+    load_cmd = [
+        lms,
+        "load",
+        requested_model,
+        "--context-length",
+        str(context_length),
+        "--ttl",
+        str(ttl),
+        "-y",
+    ]
+    res = subprocess.run(load_cmd, capture_output=True, text=True, env=_CLEAN_CHILD_ENV)
+    if res.returncode != 0:
+        sys.exit(
+            f"{RED}FAILED TO LOAD LOCAL MODEL '{requested_model}':{RESET}\n"
+            f"{res.stderr.strip() or res.stdout.strip()}\n\n"
+            "  Check downloaded models with: lms ls\n"
+            "  (agy-local will NEVER fall back to cloud models.)"
+        )
+
+    loaded_models = fetch_loaded_models_v0(base_url, timeout=5.0)
+    models = loaded_models if loaded_models is not None else (fetch_local_models(base_url, timeout=5.0) or [])
+    matched = _match_loaded_model(requested_model, models)
+    if matched:
+        return matched
+
+    # If LM Studio loaded under a slightly different identifier, pick the loaded chat model
+    chat_models = [m for m in models if not _is_embedding_model(m)]
+    if len(chat_models) == 1:
+        return chat_models[0]
+
+    sys.exit(
+        f"{RED}MODEL LOAD MISMATCH:{RESET} Loaded model did not appear under {requested_model!r}.\n"
+        f"  Available on server: {chat_models}"
+    )
+
+
+# ---------------------------------------------------------------------------
+# UI Banner
+# ---------------------------------------------------------------------------
+def print_banner(
+    *,
+    base_url: str,
+    model: str,
+    workspace: str,
+    context_length: int,
+    compaction_threshold: int,
+    mode_label: str,
+    app_data_dir: str,
+) -> None:
+    width = 74
+    border = "═" * width
+    print(f"\n{BRIGHT_GREEN}╔{border}╗{RESET}")
+    title = "  [LOCAL ONLY — NO CLOUD]   Antigravity Offline Agent (Apple Silicon MLX)"
+    pad = max(0, width - len(title))
+    print(f"{BRIGHT_GREEN}║{BG_GREEN_BLACK}{title}{' ' * pad}{RESET}{BRIGHT_GREEN}║{RESET}")
+    print(f"{BRIGHT_GREEN}╠{border}╣{RESET}")
+
+    def row(label: str, value: str, color: str = "") -> None:
+        prefix = f"  {label:<11}"
+        max_val = width - len(prefix) - 1
+        shown = value if len(value) <= max_val else "…" + value[-(max_val - 1) :]
+        line_pad = max(0, width - len(prefix) - len(shown))
+        print(
+            f"{BRIGHT_GREEN}║{RESET}{DIM}{prefix}{RESET}{color}{shown}{RESET}"
+            f"{' ' * line_pad}{BRIGHT_GREEN}║{RESET}"
+        )
+
+    row("Endpoint:", f"{base_url} (loopback verified)", CYAN)
+    row("Model:", model, BOLD)
+    row("Context:", f"{context_length:,} tokens (auto-compact @ {compaction_threshold:,})")
+    row("Workspace:", workspace, BOLD)
+    row("Policy:", mode_label, YELLOW if "YOLO" in mode_label else GREEN)
+    row("State Dir:", app_data_dir, DIM)
+    row(
+        "Isolation:",
+        f"Cloud creds scrubbed ({len(_SCRUBBED_VARS)} removed) | Zero cloud fallback",
+        GREEN,
+    )
+    print(f"{BRIGHT_GREEN}╚{border}╝{RESET}\n")
+
+
+# ---------------------------------------------------------------------------
+# Agent Construction & Execution
+# ---------------------------------------------------------------------------
+def build_agent_config(
+    *,
+    base_url: str,
+    model: str,
+    workspace: str,
+    context_length: int,
+    read_only: bool,
+    yolo: bool,
+    interactive: bool,
+    app_data_dir: str,
+    save_dir: str,
+) -> tuple[LocalOpenAIAgentConfig, str, int]:
+    compaction_threshold = max(8192, int(context_length * 0.70))
+
+    if read_only:
+        enabled_tools = [BuiltinTools.VIEW_FILE]
+        policies = [
+            *policy.workspace_only([workspace]),
+            policy.allow(BuiltinTools.VIEW_FILE.value),
+            policy.deny_all(),
+        ]
+        mode_label = "READ-ONLY + workspace-locked (view_file only)"
+    elif yolo:
+        enabled_tools = list(BuiltinTools.minimal())
+        policies = [
+            *policy.workspace_only([workspace]),
+            policy.allow_all(),
+        ]
+        mode_label = "YOLO (auto run_command) + workspace-locked file tools"
+    elif interactive:
+        enabled_tools = list(BuiltinTools.minimal())
+        policies = [
+            *policy.workspace_only([workspace]),
+            *policy.confirm_run_command(ask_user_handler),
+        ]
+        mode_label = "Workspace-locked + confirm run_command"
+    else:
+        enabled_tools = list(BuiltinTools.minimal())
+        policies = [
+            *policy.workspace_only([workspace]),
+            *policy.confirm_run_command(),
+        ]
+        mode_label = "Workspace-locked + run_command denied (use --yolo to allow)"
+
+    system_instructions = (
+        "You are running in STRICT LOCAL-ONLY OFFLINE MODE via Apple Silicon MLX.\n"
+        f"Your active workspace is: {workspace}\n"
+        "- Never attempt to access external networks, cloud APIs, or files outside the workspace.\n"
+        "- Keep responses concise, accurate, and directly actionable.\n"
+        "- You may be handling sensitive personal data (finances, accounting, private homelab configs): "
+        "be careful, verify before destructive edits, and never exfiltrate data."
+    )
+
+    config = LocalOpenAIAgentConfig(
+        model=model,
+        base_url=base_url,
+        workspaces=[workspace],
+        app_data_dir=app_data_dir,
+        save_dir=save_dir,
+        env=_CLEAN_CHILD_ENV,
+        system_instructions=system_instructions,
+        capabilities=CapabilitiesConfig(
+            enabled_tools=enabled_tools,
+            agent_behavior=(
+                AgentBehavior.INTERACTIVE if interactive else AgentBehavior.MINIMAL
+            ),
+            enable_subagents=False,
+        ),
+        policies=policies,
+        hooks=[AskQuestionHook()] if interactive else [],
+        compaction_config=CompactionConfig(token_threshold=compaction_threshold),
+    ).lightweight()
+
+    return config, mode_label, compaction_threshold
+
+
+async def run_oneshot(config: LocalOpenAIAgentConfig, prompt: str) -> None:
+    async with Agent(config) as agent:
+        response = await agent.chat(prompt)
+        async for token in response:
+            sys.stdout.write(token)
+            sys.stdout.flush()
+        print()
+
+
+async def run_repl(config: LocalOpenAIAgentConfig) -> None:
+    print(f"{DIM}Type 'exit', 'quit', or Ctrl-D to end the local session.{RESET}\n")
+    async with Agent(config) as agent:
+        while True:
+            try:
+                user_input = (
+                    await async_input(f"{BRIGHT_GREEN}[LOCAL]{RESET} {BOLD}You › {RESET}")
+                ).strip()
+                if not user_input:
+                    continue
+                if user_input.lower() in {"exit", "quit", "/exit", "/quit"}:
+                    print(f"{DIM}Local session closed.{RESET}")
+                    break
+
+                await agent.conversation.send(user_input)
+
+                final_content = ""
+                async with Spinner("Thinking locally...") as spinner:
+                    async for step in agent.conversation.receive_steps():
+                        msg = _format_step_spinner_message(step)
+                        if msg:
+                            spinner.update(msg)
+                        if step.is_complete_response:
+                            final_content = step.content or ""
+                            break
+
+                print(f"\n{CYAN}[LOCAL Agent]{RESET}\n{final_content}\n")
+
+            except (KeyboardInterrupt, EOFError):
+                print(f"\n{DIM}Local session closed.{RESET}")
+                break
+
+
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        prog="agy-local",
+        description=(
+            "Strictly offline, local-only Antigravity agent backed by MLX (LM Studio). "
+            "No cloud credentials, no cloud fallback."
+        ),
+    )
+    parser.add_argument(
+        "-p",
+        "--prompt",
+        "--print",
+        dest="prompt",
+        default=None,
+        help="Run a single non-interactive prompt and print the response.",
+    )
+    parser.add_argument(
+        "-w",
+        "--workspace",
+        default=os.getcwd(),
+        help="Workspace directory to lock file access to (default: current directory).",
+    )
+    parser.add_argument(
+        "-m",
+        "--model",
+        default=DEFAULT_MODEL,
+        help=f"Local MLX model identifier (default: {DEFAULT_MODEL}).",
+    )
+    parser.add_argument(
+        "--base-url",
+        default=DEFAULT_BASE_URL,
+        help=f"Loopback OpenAI-compatible server URL (default: {DEFAULT_BASE_URL}).",
+    )
+    parser.add_argument(
+        "--context-length",
+        type=int,
+        default=DEFAULT_CONTEXT_LENGTH,
+        help=f"Context window when auto-loading via lms (default: {DEFAULT_CONTEXT_LENGTH}).",
+    )
+    parser.add_argument(
+        "--ttl",
+        type=int,
+        default=DEFAULT_TTL_SECONDS,
+        help=f"Idle unload TTL in seconds when auto-loading via lms (default: {DEFAULT_TTL_SECONDS}).",
+    )
+    parser.add_argument(
+        "--no-autostart",
+        action="store_true",
+        help="Do not automatically start LM Studio server or load the model.",
+    )
+    parser.add_argument(
+        "--read-only",
+        action="store_true",
+        help="Restrict agent to read-only file inspection (view_file only).",
+    )
+    parser.add_argument(
+        "--yolo",
+        action="store_true",
+        help="Auto-approve run_command calls (file tools remain workspace-locked).",
+    )
+    parser.add_argument(
+        "--list-models",
+        action="store_true",
+        help="List models currently served by the local loopback server and exit.",
+    )
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Validate loopback URL, isolation, and SDK config without starting inference.",
+    )
+    return parser.parse_args()
+
+
+async def async_main() -> None:
+    args = parse_args()
+    base_url = assert_loopback_url(args.base_url)
+    workspace = os.path.realpath(os.path.expanduser(args.workspace))
+    if not os.path.isdir(workspace):
+        sys.exit(f"{RED}ERROR:{RESET} Workspace directory does not exist: {workspace}")
+
+    if args.list_models:
+        models = fetch_local_models(base_url)
+        if models is None:
+            sys.exit(f"{RED}LOCAL SERVER OFFLINE:{RESET} {base_url} is not reachable.")
+        print(f"{BRIGHT_GREEN}[LOCAL ONLY]{RESET} Models on {base_url}:")
+        for m in models:
+            print(f"  - {m}")
+        return
+
+    app_data_dir, save_dir = ensure_isolated_dirs()
+
+    if args.dry_run:
+        resolved_model = args.model
+    else:
+        resolved_model = ensure_local_server_and_model(
+            base_url,
+            args.model,
+            context_length=args.context_length,
+            ttl=args.ttl,
+            autostart=not args.no_autostart,
+        )
+
+    interactive = args.prompt is None
+    config, mode_label, compaction_threshold = build_agent_config(
+        base_url=base_url,
+        model=resolved_model,
+        workspace=workspace,
+        context_length=args.context_length,
+        read_only=args.read_only,
+        yolo=args.yolo,
+        interactive=interactive,
+        app_data_dir=app_data_dir,
+        save_dir=save_dir,
+    )
+
+    print_banner(
+        base_url=base_url,
+        model=resolved_model,
+        workspace=workspace,
+        context_length=args.context_length,
+        compaction_threshold=compaction_threshold,
+        mode_label=mode_label,
+        app_data_dir=app_data_dir,
+    )
+
+    if args.dry_run:
+        print(f"{GREEN}[Dry Run OK]{RESET}")
+        print(f"  Config class:     {type(config).__name__}")
+        print(f"  Enabled tools:    {[t.value for t in (config.capabilities.enabled_tools or [])]}")
+        print(f"  Subagents:        {config.capabilities.enable_subagents}")
+        print(f"  Workspaces:       {config.workspaces}")
+        print(f"  Scrubbed env:     {_SCRUBBED_VARS or '(none present)'}")
+        return
+
+    if args.prompt is not None:
+        await run_oneshot(config, args.prompt)
+    else:
+        await run_repl(config)
+
+
+def main() -> None:
+    asyncio.run(async_main())
+
+
+if __name__ == "__main__":
+    main()

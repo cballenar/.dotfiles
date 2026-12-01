@@ -22,6 +22,19 @@
   },
   "diff_view_style": "unified",
   "format_on_save": "off",
+  "language_models": {
+    "lmstudio": {
+      "api_url": "http://127.0.0.1:1234/api/v0",
+      "available_models": [
+        {
+          "name": "qwen3-coder-30b-a3b-instruct-mlx",
+          "display_name": "Qwen3 Coder 30B-A3B [LOCAL MLX]",
+          "max_tokens": 32768,
+          "supports_tool_calls": true
+        }
+      ]
+    }
+  },
   "agent_servers": {
     "antigravity-acp": {
       "default_config_options": {

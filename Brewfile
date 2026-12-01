@@ -97,8 +97,8 @@ cask "notunes"
 cask "obs"
 # Knowledge base that works on top of a local folder of plain text Markdown files
 cask "obsidian"
-# Get up and running with large language models locally
-cask "ollama-app"
+# Discover, download, and run local LLMs (MLX / GGUF)
+cask "lm-studio"
 # G-code generator for 3D printers (RepRap, Makerbot, Ultimaker etc.)
 cask "prusaslicer"
 # Imaging utility to install operating systems to a microSD card
