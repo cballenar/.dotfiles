@@ -1,20 +1,19 @@
 # Piantor Pro 42 Keyboard Configuration
 
 A split keyboard, 3x6 column staggered keys + 3 thumb keys.
+Running QMK and configured primarily via the Vial GUI interface.
 
-## Core Ideas
+> [!NOTE]
+> For the universal layout philosophies, typography timing logic, and core layer mapping architecture that govern this keyboard, please see the [Shared Keyboard Philosophy](../README.md).
 
-- Thumb keys will function as tap keys for most common actions: Esc, Tab, Space, Enter, Delete, Backspace; and hold keys for Hyper and core layers.
-- Home Row Mods
-  - Ctrl-Alt-Shift-Super :: Super-Shift-Alt-Ctrl
-  - Available in main layers (L0-L2 and L10-L12) except for gaming.
-- Discourage use of corner keys (top and bottom outter column keys) to reduce stretching of pinky fingers. This may later allow us to transition to a 3x5 setup.
-- Toggable Layers:
-  - Toggable layers are not immediately available to prevent accidental switching. Instead they're available via the Function layer which is accessible via a combo key.
-  - Then in toggable layers (e.g., L4, L5, L10, L14) the top outter key is reserved as a reset key to go back to base.
-- Encourage one-handed access for when combined keyboard-cursor work is required. This includes:
-  - Mirroring certain keys and layers so they're accessible on both sides, including: editing, navigation, function, and media keys.
-  - Providing alternative access to certain keys on the opposite side.
+## Vial Firmware Implementation
+
+The `.vil` file in this repository is the source of truth for the keyboard. Because Vial obscures some timing thresholds behind dictionary IDs, achieving the universal "Typo-Prevention Logic" requires standardizing specific values in the Vial interface:
+
+*   **Tapping Term (`settings.7`) = `140`**: Requires a 140ms hold to trigger the dual-action Layer/Mod.
+*   **Quick Tap Term (`settings.50`) = `150`**: Essential for allowing repeated keys (e.g., tap and hold `A` rapidly to output `aaaa...`).
+*   **Combo Term (`settings.8`) = `50`**: A tight 50ms window for thumb combos prevents accidental triggering when typing fast.
+*   **Permissive Hold (`settings.77`) = `0`**: Disabled. This matches ZMK's `tap-preferred` flavor, strictly preventing rollover ghost-mods during fast bursts of typing.
 
 ## Main Layout
 
@@ -33,11 +32,9 @@ The main every day layer setup. Easiest for transitioning from a standard keyboa
 
 ![Main Layers Visualization](qmk/beekeeb--main--keymap-drawer.svg)
 
-## Alternative (Ballena?) Layout (10/11/12)
+## Alternative (Colemak) Layout (10/11/12)
 
 Custom layout that aims to push letters least used away and balance out symbol keys while maintaining support, function and media keys accessible to both hands. View in [Keymap Drawer](https://caksoylar.github.io/keymap-drawer?keymap_yaml=H4sIAAAAAAACA4WUXW8SQRSG7_kV41g_u9jdbu3H-okWa3ULVVq1wnaFdtM2LCzCNpEg3pjADVFsE2-MV6aa6L_aX-K8w8yWJYPePAzvnHnP4ZwZ_HI7OA6tFCFva1W36rUrQbm5b5GK51U9rzLXOCrXw6DJ9n0e6dbLNc8idmYnv73lthr-Ueia7xZdM8X2vWYLTrah44OQNClSqhH6DHgJPAKeM3RCi9AiW7TYZ4d2heIIpQuF2ojeBnaATXnO1tnqkC3C4ODA92jXken49hth8iG2zYj4aPAx1gqxdhZrq1Lr_4q1Lal9_8qLWkMpj2UpueQu17IKl3VFtryiqiui9hId-1W8ia-BV8BD4IWsQBMnbsceN4Ryl9e7gegHwFPgCUCTDYuG30QpGduObaL-mVBtY_5cHf6IVeNc_fxJpQ5-qhwGf8azOfzGGPGNqR_7PivxAuq8D1wEZoCrwDXgMnAduATsMuCckzTh6QxFl-cV0zAVU1uYmP1NJFuUnV9SzH5Z4bKiyKYnq1IUT10kSwOzwB3gFmABc0CpBL4H7qlbwDpv8nrbDfZs6aHn749qSH4XYdKAjWtyHpvNsLDHr35-I8tf41rU-yIXp1hkc6uTAaeJSBEgraZNTDGwqDdUNHFkO9nuUdbxsUW9E6pJE3XMP_1OFBX9f35R_zeyrucKPDm_9eJJiPciHpN4aeIZxgf4cWWPlLObMumRQWovqFUC_u-cJp2GRYrmkkbMZUcjVUse9ZnMljp1umNxKxpZ0KfG_QUIfupkQAYAAA%3D%3D).
-
-Full disclosure, I haven't yet moved to it but this layout makes so much sense to me every time I work on it. 
 
 - Layer 10:
   - Colemak/Workman inspired custom layout.
