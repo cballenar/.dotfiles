@@ -434,10 +434,9 @@ def build_agent_config(
     elif yolo:
         enabled_tools = list(BuiltinTools.minimal())
         policies = [
-            *policy.workspace_only([workspace]),
             policy.allow_all(),
         ]
-        mode_label = "YOLO (auto run_command) + workspace-locked file tools"
+        mode_label = "YOLO (full local access: auto run_command + unrestricted files)"
     elif interactive:
         enabled_tools = list(BuiltinTools.minimal())
         policies = [
@@ -453,10 +452,21 @@ def build_agent_config(
         ]
         mode_label = "Workspace-locked + run_command denied (use --yolo to allow)"
 
+    if yolo:
+        boundary_rule = (
+            "- Tool access is UNRESTRICTED (YOLO mode): you may read/edit files outside the workspace "
+            "and run local or LAN commands (e.g. non-interactive `ssh host \"<cmd>\"` to homelab nodes). "
+            "Still never send or exfiltrate sensitive data to external cloud APIs or third-party internet services."
+        )
+    else:
+        boundary_rule = (
+            "- File tools are workspace-locked; stay within the active workspace and avoid external networks or cloud APIs."
+        )
+
     system_instructions = (
-        "You are running in STRICT LOCAL-ONLY OFFLINE MODE via Apple Silicon MLX.\n"
+        "Your LLM inference is running STRICTLY LOCALLY via Apple Silicon MLX (zero cloud fallback).\n"
         f"Your active workspace is: {workspace}\n"
-        "- Never attempt to access external networks, cloud APIs, or files outside the workspace.\n"
+        f"{boundary_rule}\n"
         "- Keep responses concise, accurate, and directly actionable.\n"
         "- When calling tools, invoke them directly without unnecessary preamble; "
         "prefer file tools over shell commands for reading files.\n"
@@ -594,7 +604,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--yolo",
         action="store_true",
-        help="Auto-approve run_command calls (file tools remain workspace-locked).",
+        help="Full local access: auto-approve run_command and lift workspace file lock.",
     )
     parser.add_argument(
         "--list-models",
