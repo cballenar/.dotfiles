@@ -140,9 +140,9 @@ from google.antigravity.utils.interactive import (  # noqa: E402
 DEFAULT_BASE_URL = os.environ.get("AGY_LOCAL_BASE_URL", "http://127.0.0.1:1234/v1")
 DEFAULT_MODEL = os.environ.get(
     "AGY_LOCAL_MODEL",
-    "qwen3-coder-30b-a3b-instruct-mlx",
+    "google/gemma-4-31b",
 )
-DEFAULT_CONTEXT_LENGTH = int(os.environ.get("AGY_LOCAL_CONTEXT_LENGTH", "32768"))
+DEFAULT_CONTEXT_LENGTH = int(os.environ.get("AGY_LOCAL_CONTEXT_LENGTH", "65536"))
 DEFAULT_TTL_SECONDS = int(os.environ.get("AGY_LOCAL_TTL", "1800"))
 LOCAL_DATA_ROOT = Path.home() / "Library" / "Application Support" / "agy-local"
 LMS_BIN_CANDIDATES = (
@@ -327,6 +327,10 @@ def ensure_local_server_and_model(
         requested_model,
         "--context-length",
         str(context_length),
+        "--gpu",
+        "max",
+        "--parallel",
+        "1",
         "--ttl",
         str(ttl),
         "-y",
@@ -454,6 +458,8 @@ def build_agent_config(
         f"Your active workspace is: {workspace}\n"
         "- Never attempt to access external networks, cloud APIs, or files outside the workspace.\n"
         "- Keep responses concise, accurate, and directly actionable.\n"
+        "- When calling tools, invoke them directly without unnecessary preamble; "
+        "prefer file tools over shell commands for reading files.\n"
         "- You may be handling sensitive personal data (finances, accounting, private homelab configs): "
         "be careful, verify before destructive edits, and never exfiltrate data."
     )
