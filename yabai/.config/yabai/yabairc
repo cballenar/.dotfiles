@@ -6,6 +6,7 @@
 declare -a unmanaged_apps=(
     "System Settings"
     "Archive Utility"
+    "CameraController"
     #"Finder"
     "KeyCastr"
     "Keka"
