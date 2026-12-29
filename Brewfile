@@ -39,6 +39,8 @@ brew "trash"
 brew "tree"
 # Extraction utility for .zip compressed archives
 brew "unzip"
+# Extremely fast Python package installer and resolver, written in Rust
+brew "uv"
 # Internet file retriever
 brew "wget"
 # DDEV
