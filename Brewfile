@@ -69,7 +69,7 @@ cask "docker-desktop"
 # Collaborative team software
 cask "figma"
 # Font with programming ligatures and glyphs
-cask "font-fira-code-nerd-font"
+cask "font-ioskeley-mono"
 # Set of tools to manage resources and applications hosted on Google Cloud
 cask "gcloud-cli"
 # Terminal emulator that uses platform-native UI and GPU acceleration

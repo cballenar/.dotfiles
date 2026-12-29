@@ -2,7 +2,8 @@
 theme = Dracula
 background-opacity = 0.96
 background-blur = true
-font-family = FiraCode Nerd Font Mono Ret
+font-family = Ioskeley Mono Term
+font-size = 14
 window-decoration = false
 macos-option-as-alt = true
 
