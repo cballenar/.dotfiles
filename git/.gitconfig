@@ -17,6 +17,7 @@
 	# git amend-to <commit ID>
 	# Creates a new commit from staged changes and squashes onto given commit ID.
 	amend-to = "!f() { git commit --squash \"$1\" && git rebase -i --autosquash --autostash \"$1~1\"; }; f"
+	count = rev-list --count origin/HEAD..HEAD
 [core]
 	excludesfile = /Users/cballenar/.gitignore_global
 	editor = vi

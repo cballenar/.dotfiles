@@ -11,3 +11,5 @@ __pycache__
 
 # Specific ignores can be added to the project's .git/info/excludes file
 # The .git folder is never commited so this remains a local only config.
+
+.env
