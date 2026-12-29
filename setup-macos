@@ -88,6 +88,28 @@ for iface in "Ethernet" "Wi-Fi"; do
 	fi
 done
 
+# Default File Associations (duti)
+# macOS aggressively associates .stl 3D files with Xcode because Xcode's Info.plist
+# declares CFBundleTypeRole = "Editor", which LaunchServices prioritizes over Preview's
+# CFBundleTypeRole = "Viewer". Both declare LSIsAppleDefaultForType = true, so Xcode
+# continually re-claims .stl files upon updates or background daemon launches.
+# Additionally, files downloaded with com.apple.quarantine trigger Gatekeeper verification
+# failures when dispatched through LaunchServices to developer tools like Xcode.
+# We explicitly bind Preview (com.apple.Preview) to the .stl extension and Apple's
+# standard UTI (public.standard-tesselated-geometry-format) at the system level.
+if command -v duti &>/dev/null; then
+	echo "🔧 Configuring default file associations via duti..."
+	# 3D Models (.stl) -> Preview.app
+	duti -s com.apple.Preview public.standard-tesselated-geometry-format all
+	duti -s com.apple.Preview .stl all
+	duti -s com.apple.Preview stl all
+	# Flush QuickLook cache to refresh thumbnail and preview generators
+	qlmanage -r &>/dev/null || true
+	echo "✅ Set Preview as default handler for STL files"
+else
+	echo "⚠️  duti not installed. Run 'brew install duti' to set default file handlers."
+fi
+
 echo "🔧 Installing Automator workflows..."
 mkdir -p "$HOME/Library/Services"
 cp -R automator/*.workflow "$HOME/Library/Services/"

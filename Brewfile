@@ -5,6 +5,8 @@ tap "koekeishiya/formulae"
 brew "bat"
 # Secure runtime for JavaScript and TypeScript
 brew "deno"
+# Select default apps for documents and URL schemes on macOS
+brew "duti"
 # Tool to analyze file system usage written in Rust
 brew "dutree"
 # Command-line fuzzy finder written in Go
