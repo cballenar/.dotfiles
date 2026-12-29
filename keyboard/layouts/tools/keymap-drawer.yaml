@@ -1,0 +1,113 @@
+draw_config:
+  dark_mode: false
+  n_columns: 1
+  outer_pad_w: 24
+  outer_pad_h: 40
+  key_w: 60
+  key_h: 56
+  append_colon_to_layer_header: true
+  style_layer_activators: true
+  svg_extra_style: |
+    svg.keymap {
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", SFMono-Regular, Consolas, Liberation Mono, Menlo, monospace;
+      font-size: 14px;
+    }
+    text.label, text.footer {
+      stroke: none;
+      stroke-width: 0;
+    }
+
+parse_config:
+  mark_alternate_layer_activators: true
+  raw_binding_map:
+    '&mt LS(LC(LA(LGUI))) TAB':
+      t: '⇥'
+      h: 'Hyper'
+    '&mt LS(LC(LA(LGUI))) DEL':
+      t: '⌦'
+      h: 'Hyper'
+    '&mkt LCLK G':
+      t: 'G'
+      h: 'LCLK'
+    '&mkt LCLK H':
+      t: 'H'
+      h: 'LCLK'
+    '&mkp LCLK': 'LCLK'
+    '&mkp RCLK': 'RCLK'
+    '&mkp MCLK': 'MCLK'
+    '&bootloader': 'BOOT'
+    '&studio_unlock': 'Studio'
+    '&bt BT_CLR': 'BT Clr'
+    '&bt BT_NXT': 'BT Next'
+    '&bt BT_SEL 0': 'BT 0'
+    '&bt BT_SEL 1': 'BT 1'
+    '&bt BT_SEL 2': 'BT 2'
+  zmk_keycode_map:
+    LCTRL: '⌃'
+    RCTRL: '⌃'
+    LALT: '⌥'
+    RALT: '⌥'
+    LSHFT: '⇧'
+    RSHFT: '⇧'
+    RSHIFT: '⇧'
+    LGUI: '❖'
+    RGUI: '❖'
+    SEMI:
+      t: ';'
+      s: ':'
+    GRAVE:
+      t: '`'
+      s: '~'
+    COMMA:
+      t: ','
+      s: '<'
+    DOT:
+      t: '.'
+      s: '>'
+    FSLH:
+      t: '/'
+      s: '?'
+    SQT:
+      t: "'"
+      s: '"'
+    SPACE: '␣'
+    RET: '⏎'
+    TAB: '⇥'
+    DEL: '⌦'
+    BSPC: '⌫'
+    ESC: 'ESC'
+    CAPS: '⇪'
+    LEFT: '←'
+    DOWN: '↓'
+    UP: '↑'
+    RIGHT: '→'
+    C_MUTE: 'Mute'
+    C_VOL_DN: 'Vol -'
+    C_VOL_UP: 'Vol +'
+    C_BRI_DN: 'Bri -'
+    C_BRI_UP: 'Bri +'
+    C_PREV: 'Prev'
+    C_PP: '▶/⏸'
+    C_NEXT: 'Next'
+    EXCL: '!'
+    AT: '@'
+    HASH: '#'
+    DLLR: '$'
+    PRCNT: '%'
+    CARET: '^'
+    AMPS: '&'
+    ASTRK: '*'
+    LPAR: '('
+    RPAR: ')'
+    PIPE: '|'
+    UNDER: '_'
+    MINUS: '-'
+    PLUS: '+'
+    EQUAL: '='
+    LBRC: '{'
+    RBRC: '}'
+    LBKT: '['
+    RBKT: ']'
+    BSLH: '\'
+    COLON: ':'
+    QMARK: '?'

@@ -1,0 +1,24 @@
+layout:
+  qmk_keyboard: beekeeb/piantor
+  layout_name: LAYOUT_split_3x6_3
+layers:
+  BASE:
+    - ["", "Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P", ""]
+    - [null, {t: "A", h: "⌃"}, {t: "S", h: "⌥"}, {t: "D", h: "⇧"}, {t: "F", h: "❖"}, {t: "G", h: "LCLK"}, {t: "H", h: "LCLK"}, {t: "J", h: "❖"}, {t: "K", h: "⇧"}, {t: "L", h: "⌥"}, {t: ";", s: ":", h: "⌃"}, null]
+    - [{t: "`", s: "~"}, "Z", "X", "C", "V", "B", "N", "M", {t: ",", s: "<"}, {t: ".", s: ">"}, {t: "/", s: "?"}, {t: "'", s: "\""}]
+    - [{t: "ESC", h: "Hyper"}, {t: "⇥", h: "NAV"}, {t: "␣", h: "SYM"}, {t: "⏎", h: "SYM"}, {t: "⌦", h: "NAV"}, {t: "⌫", h: "Hyper"}]
+  SYM:
+    - [null, "!", "@", "#", "$", "%", "^", "&", "*", "(", ")", null]
+    - [null, {t: "1", h: "⌃"}, {t: "2", h: "⌥"}, {t: "3", h: "⇧"}, {t: "4", h: "❖"}, "5", "6", {t: "7", h: "❖"}, {t: "8", h: "⇧"}, {t: "9", h: "⌥"}, {t: "0", h: "⌃"}, null]
+    - [null, "_", "-", "+", "=", null, "{", "}", "[", "]", "\\", "|"]
+    - [null, "FUNC", {type: "held"}, {type: "held"}, "FUNC", null]
+  NAV:
+    - [null, "Bri -", "Bri +", "Mute", "Vol -", "Vol +", "Prev", "▶/⏸", "Next", null, null, null]
+    - [null, "⌃", {t: "←", h: "⌥"}, {t: "↑", h: "⇧"}, {t: "↓", h: "❖"}, "→", "←", {t: "↓", h: "❖"}, {t: "↑", h: "⇧"}, {t: "→", h: "⌥"}, "⌃", null]
+    - [null, null, "⇪", "⌫", "⌦", "⏎", "␣", "⇥", "ESC", "⇪", null, null]
+    - [null, {type: "held"}, "FUNC", "FUNC", {type: "held"}, null]
+  FUNC:
+    - [null, "F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "F10", null]
+    - ["BT Clr", "Out Tog", null, "BT 2", "BT 1", "BT 0", "BT 0", "BT 1", "BT 2", null, "Out Tog", "BT Clr"]
+    - ["Boot", "Studio", null, "GAME", "BALL", "BASE", "BASE", "BALL", "GAME", null, "Studio", "Boot"]
+    - [null, null, null, null, null, null]
