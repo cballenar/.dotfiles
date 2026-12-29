@@ -27,9 +27,9 @@
       "api_url": "http://127.0.0.1:1234/api/v0",
       "available_models": [
         {
-          "name": "qwen3-coder-30b-a3b-instruct-mlx",
-          "display_name": "Qwen3 Coder 30B-A3B [LOCAL MLX]",
-          "max_tokens": 32768,
+          "name": "google/gemma-4-31b",
+          "display_name": "Gemma 4 31B [LOCAL MLX]",
+          "max_tokens": 65536,
           "supports_tool_calls": true
         }
       ]
