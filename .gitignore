@@ -2,3 +2,6 @@ logseq/.logseq/plugins/*
 
 # Ignore gatekeeper binary
 bin/.local/bin/gatekeeper
+
+# Local ZMK west workspace (docker builds)
+keyboard/zmk-build/

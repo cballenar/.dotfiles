@@ -1,3 +1,6 @@
 [submodule "tmux/.config/tmux/plugins/tpm"]
 	path = tmux/.config/tmux/plugins/tpm
 	url = git@github.com:tmux-plugins/tpm.git
+[submodule "keyboard/zmk-keyboard-toucan2"]
+	path = keyboard/zmk-keyboard-toucan2
+	url = https://github.com/cballenar/zmk-keyboard-toucan2
