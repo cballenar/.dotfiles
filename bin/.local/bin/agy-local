@@ -507,18 +507,25 @@ async def run_repl(config: LocalOpenAIAgentConfig) -> None:
                 await agent.conversation.send(user_input)
 
                 final_content = ""
+                last_error = ""
                 async with Spinner("Thinking locally...") as spinner:
                     async for step in agent.conversation.receive_steps():
                         msg = _format_step_spinner_message(step)
                         if msg:
                             spinner.update(msg)
-                        if step.is_complete_response:
-                            final_content = step.content or ""
-                            break
+                        if step.is_complete_response and step.content:
+                            final_content = step.content
+                        if step.error:
+                            last_error = step.error
 
-                print(f"\n{CYAN}[LOCAL Agent]{RESET}\n{final_content}\n")
+                if final_content:
+                    print(f"\n{CYAN}[LOCAL Agent]{RESET}\n{final_content}\n", flush=True)
+                elif last_error:
+                    print(f"\n{RED}[LOCAL Agent Error]{RESET}\n{last_error}\n", flush=True)
+                else:
+                    print(f"\n{CYAN}[LOCAL Agent]{RESET}\n{DIM}(no response){RESET}\n", flush=True)
 
-            except (KeyboardInterrupt, EOFError):
+            except (KeyboardInterrupt, EOFError, asyncio.CancelledError):
                 print(f"\n{DIM}Local session closed.{RESET}")
                 break
 
@@ -664,7 +671,10 @@ async def async_main() -> None:
 
 
 def main() -> None:
-    asyncio.run(async_main())
+    try:
+        asyncio.run(async_main())
+    except KeyboardInterrupt:
+        print(f"\n{DIM}Local session closed.{RESET}")
 
 
 if __name__ == "__main__":
