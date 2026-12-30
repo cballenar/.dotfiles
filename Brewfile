@@ -157,6 +157,8 @@ cask "zen"
 cask "zoom"
 # Git worktree manager (gar)
 cask "cballenar/tap/arborist"
+# Dockerized Drupal module QA runner (drutest)
+cask "cballenar/tap/drupal-test-runner"
 
 vscode "aaron-bond.better-comments"
 vscode "adpyke.codesnap"
