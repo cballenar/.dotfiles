@@ -16,7 +16,7 @@ for folder in $(echo $DOT_FOLDERS | sed "s/,/ /g"); do
 
 	stow -t $HOME -D $folder \
 		--ignore=README.md --ignore=LICENSE
-	stow -t $HOME $folder
+	stow --no-folding -t $HOME $folder
 done
 
 echo "[+] Linking Editor Settings (VS Code & Antigravity)"
