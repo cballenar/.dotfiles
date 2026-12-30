@@ -16,7 +16,7 @@ for app in "${unmanaged_apps[@]}"; do
     yabai -m rule --add app="^$app$" manage=off
 done
 
-# Zoom needs to be unmanaged (floating) due to its non-resizable windows, 
+# Zoom needs to be unmanaged (floating) due to its non-resizable windows,
 # and we default it to the same centered 4:4:1:1:2:2 grid you use in your skhdrc.
 yabai -m rule --add app="^zoom\.us$" manage=off grid=4:4:1:1:2:2
 
@@ -27,6 +27,9 @@ yabai -m config window_animation_duration 0.0
 
 # Unmanage Finder windows titled exactly "Copy" or "Trash" (without unmanaging all Finder windows)
 yabai -m rule --add app="^Finder$" title="^(Copy|Trash)$" manage=off
+
+# Retroactively apply all rules above to windows already open on boot/restart
+yabai -m rule --apply
 
 # Initial Configuration
 NUM_DISPLAYS=$(yabai -m query --displays | jq '. | length')
