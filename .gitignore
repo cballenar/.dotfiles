@@ -11,3 +11,6 @@ bin/.local/bin/agy
 bin/.local/bin/agy.*.old
 bin/.local/share/
 bin/.local/state/
+
+# Installed uv tool symlinks
+bin/.local/bin/moz-phab
