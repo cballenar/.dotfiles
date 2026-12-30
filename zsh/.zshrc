@@ -22,7 +22,7 @@ HIST_STAMPS="yyyy-mm-dd"
 # Terminal Multiplexer Auto-start
 # Auto-start tmux over SSH, or locally in IDEs (local Ghostty handles its own tmux startup)
 if [[ -z "$TMUX" ]]; then
-  if [[ "$TERM_PROGRAM" == "vscode" || "$TERM_PROGRAM" == "zed" ]]; then
+  if [[ "$TERM_PROGRAM" == "vscode" ]]; then
     # IDEs: Create a unique session tied to the current project directory.
     # $PWD:t gets the basename of the current directory, and we replace periods/colons with underscores.
     SESSION_NAME="${${PWD:t}//[.:]/_}"
