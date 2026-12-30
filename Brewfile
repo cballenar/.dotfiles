@@ -1,6 +1,9 @@
 tap "cballenar/tap"
 tap "ddev/ddev"
 tap "koekeishiya/formulae"
+tap "osx-cross/arm"
+tap "osx-cross/avr"
+tap "qmk/qmk"
 
 # Clone of cat(1) with syntax highlighting and Git integration
 brew "bat"
@@ -68,6 +71,8 @@ brew "ddev/ddev/ddev"
 brew "koekeishiya/formulae/skhd"
 # A tiling window manager for macOS based on binary space partitioning.
 brew "koekeishiya/formulae/yabai"
+# Quantum Mechanical Keyboard (QMK) firmware CLI (pulls osx-cross/arm, osx-cross/avr, hid_bootloader_cli, mdloader)
+brew "qmk/qmk/qmk"
 
 # Password manager that keeps all passwords secure behind one password
 cask "1password@7"
