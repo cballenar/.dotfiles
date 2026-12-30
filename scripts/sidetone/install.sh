@@ -2,16 +2,11 @@
 set -e
 
 SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" &>/dev/null && pwd)
-DOTFILES_DIR=$(cd -- "$SCRIPT_DIR/../.." &>/dev/null && pwd)
 
 echo "🔨 Compiling sidetone..."
-mkdir -p "$DOTFILES_DIR/bin/.local/bin" "$HOME/.local/bin"
-swiftc -O "$SCRIPT_DIR/sidetone.swift" -o "$DOTFILES_DIR/bin/.local/bin/sidetone"
-chmod +x "$DOTFILES_DIR/bin/.local/bin/sidetone"
-
-if [ ! "$DOTFILES_DIR/bin/.local/bin/sidetone" -ef "$HOME/.local/bin/sidetone" ]; then
-    cp "$DOTFILES_DIR/bin/.local/bin/sidetone" "$HOME/.local/bin/sidetone"
-fi
+mkdir -p "$HOME/.local/bin"
+swiftc -O "$SCRIPT_DIR/sidetone.swift" -o "$HOME/.local/bin/sidetone"
+chmod +x "$HOME/.local/bin/sidetone"
 
 echo "⚙️ Setting up LaunchAgent..."
 LAUNCH_AGENT_DIR="$HOME/Library/LaunchAgents"
