@@ -9,10 +9,16 @@ brew "deno"
 brew "duti"
 # Tool to analyze file system usage written in Rust
 brew "dutree"
+# Perl lib for reading and writing EXIF metadata
+brew "exiftool"
+# Play, record, convert, and stream select audio and video codecs
+brew "ffmpeg"
 # Command-line fuzzy finder written in Go
 brew "fzf"
 # GitHub command-line tool
 brew "gh"
+# Quickly rewrite git repository history
+brew "git-filter-repo"
 # Git extension for versioning large files
 brew "git-lfs"
 # GNU implementation of the famous stream editor
@@ -21,12 +27,22 @@ brew "gnu-sed"
 brew "gnupg"
 # Lightweight and flexible command-line JSON processor
 brew "jq"
+# Open-source, cross-platform JavaScript runtime environment
+brew "node"
+# Interactive environments for writing and running code
+brew "jupyterlab"
 # NCurses Disk Usage
 brew "ncdu"
+# Ambitious Vim-fork focused on extensibility and agility
+brew "neovim"
+# Interpreted, interactive, object-oriented programming language
+brew "python@3.12"
 # Search tool like grep and The Silver Searcher
 brew "ripgrep"
 # Readline wrapper: adds readline support to tools that lack it
 brew "rlwrap"
+# Safe, concurrent, practical language
+brew "rust"
 # Swiss Army knife of sound processing tools
 brew "sox"
 # Organize software neatly under a single directory tree (e.g. /usr/local)
@@ -56,6 +72,8 @@ brew "koekeishiya/formulae/yabai"
 cask "1password@7"
 # AI Coding Agent IDE
 cask "antigravity"
+# Electronics prototyping platform
+cask "arduino-ide"
 # Online gaming platform
 cask "battle-net"
 # 3D creation suite
@@ -102,6 +120,8 @@ cask "obs"
 cask "obsidian"
 # Discover, download, and run local LLMs (MLX / GGUF)
 cask "lm-studio"
+# VPN client focusing on security
+cask "protonvpn"
 # G-code generator for 3D printers (RepRap, Makerbot, Ultimaker etc.)
 cask "prusaslicer"
 # Imaging utility to install operating systems to a microSD card
@@ -114,6 +134,8 @@ cask "skim"
 cask "slack"
 # Music streaming service
 cask "spotify"
+# System monitor for the menu bar
+cask "stats"
 # Video game digital distribution service
 cask "steam"
 # Text editor for code, markup and prose
@@ -153,12 +175,15 @@ vscode "github.copilot-chat"
 vscode "github.vscode-github-actions"
 vscode "github.vscode-pull-request-github"
 vscode "glavin001.unibeautify-vscode"
+vscode "hookyqr.minify"
 vscode "inferrinizzard.prettier-sql-vscode"
 vscode "jannisx11.batch-rename-extension"
 vscode "johnpapa.vscode-peacock"
-vscode "kakumei.php-xdebug"
+vscode "llvm-vs-code-extensions.lldb-dap"
 vscode "marcostazi.vs-code-drupal"
 vscode "mblode.twig-language-2"
+vscode "mechatroner.rainbow-csv"
+vscode "medo64.render-crlf"
 vscode "mgmcdermott.vscode-language-babel"
 vscode "mhutchie.git-graph"
 vscode "mikestead.dotenv"
@@ -169,10 +194,12 @@ vscode "ms-azuretools.vscode-containers"
 vscode "ms-azuretools.vscode-docker"
 vscode "ms-dotnettools.csharp"
 vscode "ms-dotnettools.vscode-dotnet-runtime"
+vscode "ms-playwright.playwright"
 vscode "ms-python.debugpy"
 vscode "ms-python.isort"
 vscode "ms-python.python"
 vscode "ms-python.vscode-pylance"
+vscode "ms-python.vscode-python-envs"
 vscode "ms-toolsai.jupyter"
 vscode "ms-toolsai.jupyter-keymap"
 vscode "ms-toolsai.jupyter-renderers"
@@ -196,10 +223,12 @@ vscode "redhat.vscode-yaml"
 vscode "rust-lang.rust-analyzer"
 vscode "ryu1kn.partial-diff"
 vscode "stanislav.vscode-drupal"
+vscode "swiftlang.swift-vscode"
 vscode "unifiedjs.vscode-mdx"
 vscode "valeryanm.vscode-phpsab"
 vscode "visualstudioexptteam.intellicode-api-usage-examples"
 vscode "visualstudioexptteam.vscodeintellicode"
+vscode "vknabel.vscode-apple-swift-format"
 vscode "whatwedo.twig"
 vscode "wix.vscode-import-cost"
 vscode "xdebug.php-debug"
