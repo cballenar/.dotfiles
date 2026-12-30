@@ -125,5 +125,10 @@ echo "💡 Remember to symlink the mobile backup directory manually if needed."
 #### ln -s "/Volumes/SSD1/Backups/MobileSync/Backup" ~/Library/Application\ Support/MobileSync/
 
 # manually set login items
-# amphetamine, elgato wave link, google drive, noTunes, raycast
+# amphetamine, google drive, noTunes, raycast
 echo "💡 Remember to manually set your login items in System Preferences > Users & Groups > Login Items"
+
+# Build & install local Swift LaunchAgent daemons
+echo "💡 Remember to build and load custom LaunchAgent daemons if needed:"
+echo "   - sidetone:   ./scripts/sidetone/install.sh (compiles to ~/.local/bin/sidetone and loads its LaunchAgent)"
+echo "   - gatekeeper: GATEKEEPER_UUID=<uuid> ./scripts/gatekeeper/build.sh (compiles to ~/.local/bin/gatekeeper; install scripts/gatekeeper/com.cballenar.gatekeeper.plist to ~/Library/LaunchAgents)"
