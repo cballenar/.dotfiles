@@ -30,7 +30,7 @@
   "notebook.output.scrolling": true,
   "editor.defaultFormatter": "esbenp.prettier-vscode",
   "[css]": {
-    "editor.defaultFormatter": "esbenp.prettier-vscode"
+    "editor.defaultFormatter": "esbenp.prettier-vscode",
   },
   "[html]": {
     "editor.defaultFormatter": "esbenp.prettier-vscode",
@@ -43,5 +43,30 @@
   },
   "[javascript]": {
     "editor.defaultFormatter": "vscode.typescript-language-features",
+  },
+  "security.promptForLocalFileProtocolHandling": false,
+  "editor.formatOnSave": false,
+  "files.exclude": {
+    "**/.git": false
+  },
+  "files.watcherExclude": {
+    "**/.git/worktrees/**": true,
+    "*/vendor/**": true
+  },
+  "search.exclude": {
+    "*/vendor/**": true,
+    "*/docroot/core/**": true
+  },
+  "diffEditor.ignoreTrimWhitespace": false,
+  "editor.acceptSuggestionOnEnter": "off",
+
+  // Disable inline suggestions entirely so you never have to hit Escape
+  "editor.inlineSuggest.enabled": false,
+
+  // Keep normal quick suggest / IntelliSense clean and fast
+  "editor.quickSuggestions": {
+    "other": "on",
+    "comments": "off",
+    "strings": "off",
   },
 }
