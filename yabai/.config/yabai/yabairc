@@ -66,6 +66,16 @@ PAD=6
 # When focusing a window, put the mouse at its center.
 #yabai -m config mouse_follows_focus on
 
+# Automatically alternate split axis (strictly by parent split-type, ignoring aspect ratio)
+yabai -m config window_placement second_child
+yabai -m config split_type vertical
+_yabai_alt_split='if win=$(yabai -m query --windows --window 2>/dev/null); then st=$(printf "%s" "$win" | jq -r "if .[\"is-floating\"] then empty elif .[\"split-type\"] == \"vertical\" then \"horizontal\" else \"vertical\" end" 2>/dev/null); [ -n "$st" ] && yabai -m config split_type "$st"; fi'
+yabai -m signal --add label=alt_split_focused   event=window_focused   action="$_yabai_alt_split"
+yabai -m signal --add label=alt_split_created   event=window_created   action="$_yabai_alt_split"
+yabai -m signal --add label=alt_split_destroyed event=window_destroyed action="$_yabai_alt_split"
+yabai -m signal --add label=alt_split_space     event=space_changed    action="$_yabai_alt_split"
+eval "$_yabai_alt_split"
+
 # Automatically focus the window under the mouse
 #yabai -m config focus_follows_mouse autoraise
 
