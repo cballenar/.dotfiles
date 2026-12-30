@@ -97,5 +97,10 @@ if command -v ddev >/dev/null 2>&1; then
   }
 fi
 
+# Git Arborist (gar)
+if command -v gar >/dev/null 2>&1; then
+  eval "$(gar hook)"
+fi
+
 # Local machine-specific overrides (untracked)
 [[ -f ~/.zshrc.local ]] && source ~/.zshrc.local

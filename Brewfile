@@ -1,3 +1,4 @@
+tap "cballenar/tap"
 tap "ddev/ddev"
 tap "koekeishiya/formulae"
 
@@ -154,6 +155,8 @@ cask "whatsapp"
 cask "zen"
 # Video communication and virtual meeting platform
 cask "zoom"
+# Git worktree manager (gar)
+cask "cballenar/tap/arborist"
 
 vscode "aaron-bond.better-comments"
 vscode "adpyke.codesnap"
